@@ -1,0 +1,16 @@
+.gcloudignore
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.firecrawl
+.playwright-cli
+node_modules
+dist
+coverage
+tmp
+output
+*.log
+*.png
+.DS_Store

@@ -1,0 +1,28 @@
+# Build and push only. This configuration does not deploy to Cloud Run.
+steps:
+  - id: build-hotseat-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$BUILD_ID
+      - .
+
+  - id: push-hotseat-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$BUILD_ID
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$BUILD_ID
+
+substitutions:
+  _REGION: asia-south1
+  _REPOSITORY: hotseat
+  _IMAGE: web
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 1200s

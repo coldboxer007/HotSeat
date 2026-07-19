@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.firecrawl/
+coverage/
+*.log
+.DS_Store
+.playwright-cli/
+*-qa.png
+qa-*.png
+mobile-landing-final.png
+tmp/
+output/
+data/*.json
+!data/.gitkeep
