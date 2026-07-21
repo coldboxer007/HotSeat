@@ -70,6 +70,7 @@ Chosen: candidate 1, pending repository/reference audit. Kill criterion: switch 
 - 2026-07-19: Make camera sampling readiness-aware and event-assisted. Retry across video-element remounts and delayed metadata, capture every 7.5 seconds plus tab-resume/final-frame attempts, reset the frame window when the actual interview begins, and await the final capture before verdict submission.
 - 2026-07-19: The user explicitly authorized deployment. Deploy publicly to GCP project `onehorizon-494120` in `asia-south1` using the prepared scale-to-zero/max-five Cloud Run configuration, immutable Cloud Build image, dedicated runtime identity, and pinned Secret Manager key version; verify privately before granting `allUsers` invoke access.
 - 2026-07-19: The user explicitly authorized publishing the complete application as a new public GitHub repository under the authenticated `coldboxer007` account. Publish only source, tests, deployment templates, and documentation; keep credentials, local caches, QA screenshots, compiled output, and temporary résumé artifacts ignored.
+- 2026-07-22: Reframe the README for judge evaluation with an explicit distinction between GPT‑5.6 Ultra development-time reasoning and runtime model routing; document where Codex accelerated the workflow, the alternatives behind key decisions, the evidence/data-quality pipeline, observed-failure iteration, and human approval boundaries.
 
 ## Verification ledger
 

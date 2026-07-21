@@ -12,7 +12,7 @@ Hotseat turns a real résumé and job description into a researched role-fit bri
 [![Cloud Run deployed](https://img.shields.io/badge/GCP-Cloud%20Run%20deployed-4285F4?logo=googlecloud&logoColor=white)](https://hotseat-lybcksexjq-el.a.run.app)
 [![Privacy](https://img.shields.io/badge/data-in--memory-39EBAC)](#privacy-security-and-integrity)
 
-**[Live app](https://hotseat-lybcksexjq-el.a.run.app)** · **[Run locally](#run-locally)** · **[Product tour](#the-product)** · **[Architecture](#architecture)** · **[Built with Codex](#how-codex-was-used-end-to-end)** · **[GCP deployment](#google-cloud-deployment)**
+**[Live app](https://hotseat-lybcksexjq-el.a.run.app)** · **[Run locally](#run-locally)** · **[Product tour](#the-product)** · **[Architecture](#architecture)** · **[GPT-5.6 Ultra + Codex](#how-gpt-56-ultra-and-codex-accelerated-development)** · **[GCP deployment](#google-cloud-deployment)**
 
 </div>
 
@@ -312,6 +312,50 @@ See [`.env.example`](./.env.example) for the complete local template.
 
 The API validates file counts, file sizes, text lengths, enums, frame formats, transcript limits, and event limits. Expensive AI routes have a tighter rate limit than general traffic.
 
+## Data quality and evaluation integrity
+
+Hotseat's outputs are only useful if the evidence underneath them is traceable. The application therefore treats data quality as part of the product architecture rather than as prompt wording alone.
+
+### Evidence pipeline
+
+| Data entering the system | Quality controls | What it is allowed to influence |
+| --- | --- | --- |
+| Résumé PDF or text | File-type and size limits, PDF extraction, text normalization, collapsed-heading/date repair | Candidate facts, experience evidence, matched skills and résumé content |
+| Job description PDF or text | The same parsing and normalization boundary, with independent input validation | Requirements, keywords, role bar and gap analysis |
+| Company research | Bounded research task, public URL validation, source deduplication and visible citations | Company context and likely interview emphasis—not candidate facts |
+| Interview transcript | Role-labelled turns, timestamps, startup-fragment rejection and duplicate suppression | Answer evidence, delivery metrics and panel analysis |
+| Realtime tool events | Zod-compatible event contract, event IDs, bounded arrays and transcript reconciliation | Answer scores, follow-ups, stage changes, pressure and decision moments |
+| Optional camera frames | Explicit consent, live-track readiness checks, rolling 12-frame cap and final-frame retry | Narrow presentation feedback only |
+
+### Structured contracts, not free-form trust
+
+- OpenAI outputs are parsed into explicit schemas for the briefing, interview turn, verdict and tailored résumé.
+- Zod validates API payloads, enums, transcript/event limits, image data URLs and maximum text sizes before model orchestration.
+- Uploaded documents, candidate speech and researched pages are labelled as untrusted data inside system instructions; they cannot redefine the task.
+- Evidence events use a shared typed contract: `log_answer`, `log_followup`, `flag_moment`, `log_presence`, `set_pressure`, `advance_stage` and `conclude_interview`.
+- Deterministic transcript enrichment repairs missing or delayed realtime tool events without erasing higher-quality model evidence.
+- Duplicate answer events are correlated to transcript turns, preventing one answer from being counted twice.
+- Delivery metrics are computed from timestamps and text rather than invented by the model; voice-only metrics are unavailable in typed mode.
+- The panel score is evidence-capped so a short or shallow interview cannot produce an unjustifiably confident recommendation.
+
+Primary implementation references for judges:
+
+- Request schemas, limits and security middleware: [`server/app.ts`](./server/app.ts)
+- Structured OpenAI orchestration and factual checks: [`server/ai.ts`](./server/ai.ts)
+- Transcript scoring, reconciliation and deduplication: [`src/lib/evidence.ts`](./src/lib/evidence.ts)
+- Realtime WebRTC event handling: [`src/room/useRealtimeInterview.ts`](./src/room/useRealtimeInterview.ts)
+- Echo/startup transcript guards: [`src/room/realtimeGuards.ts`](./src/room/realtimeGuards.ts)
+- Camera readiness and retry logic: [`src/room/useCameraSampler.ts`](./src/room/useCameraSampler.ts)
+- Deterministic résumé and LaTeX rendering: [`server/text.ts`](./server/text.ts)
+
+### Factual integrity
+
+The résumé workflow uses the original résumé as the factual authority. The model may reorder and clarify supported evidence, but a post-generation hard-fact check rejects unsupported dates, percentages, currency figures, email addresses and other measurable claims. Document content and document design are separated: the model returns structured factual content, while deterministic code renders the six Markdown/LaTeX presentation systems.
+
+### Honest absence handling
+
+Hotseat does not silently convert missing data into a neutral-looking score. No camera frames means no presence score. Typed input does not receive fabricated speech pace or response-latency metrics. Missing company research produces a visible fallback warning. Invalid model output falls back to bounded deterministic logic so the UI remains usable without pretending that the AI call succeeded.
+
 ## Privacy, security, and integrity
 
 - **No application database:** documents, transcripts, events, and frames remain in browser/server memory for the request or current process.
@@ -334,7 +378,7 @@ Run the full local gate:
 npm run check
 ```
 
-The suite covers API behavior, PDF-plus-pasted-JD intake, deterministic scoring, duplicate suppression, transcript evidence repair, voice startup-fragment rejection, metric calculation, and all six LaTeX systems. The production flow has also been exercised through browser QA for:
+The current gate passes **26 tests across six test files**, strict TypeScript checking and the production Vite build. The suite covers API behavior, PDF-plus-pasted-JD intake, deterministic scoring, duplicate suppression, transcript evidence repair, voice startup-fragment rejection, metric calculation, camera readiness and all six LaTeX systems. The production flow has also been exercised through browser QA for:
 
 - desktop and narrow responsive layouts;
 - PDF upload and text-only combinations;
@@ -362,50 +406,82 @@ Hotseat is deployed as one container on Google Cloud Run at **[hotseat-lybcksexj
 
 No deployment command is hidden in the build pipeline. The current deployment was performed only after explicit operator authorization; later builds remain build-and-push-only until deliberately promoted.
 
-Follow [`DEPLOY_GCP.md`](./DEPLOY_GCP.md) when deployment is authorized.
+Follow [`DEPLOY_GCP.md`](./DEPLOY_GCP.md) for future revisions, verification and rollback.
 
-## How Codex was used end to end
+## How GPT-5.6 Ultra and Codex accelerated development
 
-Codex was used as the primary engineering agent across the complete product cycle, with the human providing the product direction, reference materials, screenshots, and approval boundaries.
+Most of Hotseat's engineering work was completed through **Codex using GPT‑5.6 at Ultra reasoning effort**. GPT‑5.6 Ultra was the reasoning layer used to analyse the product, hold competing technical hypotheses and plan long implementation chains; Codex was the execution environment that inspected files, edited the repository, ran tests, controlled local browser QA, compiled LaTeX and operated the approved GCP/GitHub workflows.
 
-### 1. Product synthesis
+This is separate from the models used by the running application. Hotseat's runtime model routing is documented in [Model responsibilities](#model-responsibilities); “Ultra” describes the development-time reasoning effort, not a hidden production API dependency.
 
-Codex combined the initial Hotseat specification, prior UI build techniques, résumé examples, and the separate résumé-template folder into one connected product contract. Required behavior, constraints, non-goals, design decisions, and verification results were kept in a living [`TASK_STATE.md`](./TASK_STATE.md) so later iterations did not drift from earlier requirements.
+### Human–AI collaboration model
 
-### 2. Research and technical decisions
+| Responsibility | Product owner | GPT‑5.6 Ultra + Codex |
+| --- | --- | --- |
+| Product direction | Defined the desired experience, supplied the initial specification and chose the final scope | Converted the references into a coherent build contract and acceptance criteria |
+| Design feedback | Supplied screenshots and called out weak layouts, incorrect scores, voice contamination and résumé issues | Located the underlying code/data causes and implemented revisions |
+| Technical execution | Approved credentials, deployment and public publishing boundaries | Built the frontend, backend, AI orchestration, tests, deployment configuration and documentation |
+| Final judgment | Decided whether the interview felt realistic and whether the product was ready to ship | Supplied measured evidence: test output, browser state, generated PDFs, cloud health and logs |
 
-Codex researched interview-product patterns, current OpenAI model capabilities, WebRTC/Realtime integration, ATS-safe résumé guidance, LaTeX extraction behavior, and Cloud Run requirements. It compared multiple architectures before selecting a same-origin React/Vite + Express system that could support uploads, realtime voice, camera sampling, deterministic fallbacks, and a later Cloud Run deployment without duplicating application logic.
+The product owner remained the decision-maker. Codex accelerated research and execution but did not silently broaden permissions, fabricate candidate data or deploy before explicit approval.
 
-### 3. Full-stack implementation
+### Where Codex accelerated the workflow
 
-Codex built the frontend screens, responsive visual system, particle renderer, upload flows, API contracts, document parsing, structured AI calls, typed and realtime interview modes, evidence event model, scoring, verdict experience, résumé editor, six deterministic LaTeX renderers, and production server integration.
+| Phase | How Codex accelerated it | Evidence produced instead of assumption |
+| --- | --- | --- |
+| Specification synthesis | Combined the Hotseat brief, UI-technique notes, résumé reference and template folder into one end-to-end contract | [`TASK_STATE.md`](./TASK_STATE.md) records acceptance criteria, constraints, decisions and verification |
+| Research | Compared interview systems, current OpenAI capabilities, ATS/LaTeX guidance and Cloud Run requirements | Model routing, WebRTC approach, one-column document rules and deployment contract were tied to observed capabilities |
+| Architecture | Held React/Vite + Express, Next.js and client/serverless designs in parallel before implementation | Selected the same-origin container because it simplified uploads, secrets, realtime sessions and Cloud Run deployment |
+| Full-stack implementation | Moved directly between shared types, API validation, AI schemas, UI states and fallbacks | One typed contract connects intake, briefing, room, deliberation, panel and résumé studio |
+| Realtime debugging | Correlated browser events, transcript item IDs, microphone state and model tool calls | Fixed echo answers, missing scores, delayed transcription and incomplete evidence rather than hiding them in the UI |
+| Document engineering | Parsed the supplied résumé, generated fixtures, compiled LaTeX, rendered PNGs and extracted PDF text | Six templates passed visual, one-page, link, glyph and extraction checks |
+| Visual QA | Exercised the app at desktop and narrow widths and inspected console/network-visible state | Responsive layouts, no horizontal overflow and zero relevant console errors were verified |
+| Release engineering | Built a non-root container, rendered the manifest, transferred the key to Secret Manager and verified privately before public access | Immutable image digest, healthy Cloud Run revision, security headers and zero initial error logs |
 
-### 4. Iterative debugging from real feedback
+### Key technical decisions and why they were made
 
-The build was refined against live screenshots and observed failures. Codex traced and fixed:
+| Decision | Alternatives considered | Why this option won | Quality impact |
+| --- | --- | --- | --- |
+| React/Vite SPA + Express API in one repository | Next.js full stack; client SPA plus serverless functions | Fast local iteration, direct multipart handling, shared TypeScript types and one Cloud Run origin | Fewer cross-origin and credential boundaries |
+| Split model responsibilities | One large model for every task | Research, structured analysis, realtime voice and high-stakes verdicts have different latency/capability profiles | Faster preparation without weakening verdict/resume reasoning |
+| Ephemeral Realtime browser secrets | Sending the standing API key to the browser; proxying all audio through the server | Keeps the long-lived credential server-side while retaining low-latency WebRTC | Smaller secret exposure surface and lower voice latency |
+| Transcript + event-log evidence model | Trusting realtime tool calls alone; scoring only after the interview | Tool events are valuable but can arrive late or be omitted | Deterministic repair prevents zero-score verdicts and lost answers |
+| Microphone gating and item-ID correlation | Relying only on acoustic echo cancellation | Browser echo cancellation did not reliably distinguish interviewer playback from candidate speech | Startup acknowledgements and playback echoes are rejected without losing late real transcripts |
+| Consent-based sampled camera frames | Continuous video upload; pretending the voice model could see video | The verdict only needs bounded observable presentation evidence | Better privacy, lower payload size and honest “unavailable” states |
+| AI content + deterministic résumé rendering | Asking the model to generate arbitrary LaTeX | Model-generated formatting merged headings/dates and varied unpredictably | Facts remain canonical while six templates stay compilable and ATS-readable |
+| Build/push separated from deployment | Cloud Build automatically deploying every image | Public release and cost were explicit approval boundaries | Every release is reviewable, immutable and intentionally promoted |
 
-- verdict screens showing zero answers despite completed responses;
-- missing or delayed answer-score events;
-- webcam frames not reaching the verdict request;
-- interviews feeling conversational rather than strict;
-- missing automatic interview completion;
-- startup echo and acknowledgement fragments being transcribed as candidate speech;
-- unreadable company intelligence and awkward score-card layouts;
-- résumé PDF extraction collapsing dates, headings, and bullets;
-- LaTeX output that was technically valid but visually poor;
-- template systems that looked too similar.
+### Iteration driven by observed failures
 
-The fixes were made at the data-contract and event-correlation layers where needed, rather than masking the symptoms in the UI.
+Codex was most valuable where a plausible first implementation was not enough. The workflow repeatedly moved from **observation → competing hypotheses → discriminating test → root-cause fix → regression test**.
 
-### 5. Verification and visual QA
+| Observed problem | Root cause found | Engineering response |
+| --- | --- | --- |
+| Interview completed but displayed zero scored answers | Realtime tool events were not guaranteed to arrive before verdict generation | Added transcript-derived evidence repair and turn/event correlation |
+| “Hello” and “Certainly” appeared as candidate answers | The microphone captured startup/playback speech and transcription completed asynchronously | Gated the audio track during playback, added a guard window and evaluated acceptance at speech start |
+| Camera sometimes submitted no frames | Capture attempted before decoded video readiness and browser timers could be throttled | Added readiness checks, retries, remount/tab-resume capture, rolling sampling and an awaited final frame |
+| Interview became too adversarial | “Strictest” and “challenge every claim” were repeated across prompt layers | Reframed the interviewer as rigorous but supportive, limited follow-ups and capped pressure at 82 |
+| Résumé PDF looked like an unformatted text dump | PDF extraction collapsed headings, dates and wrapped bullets before document generation | Reconstructed structured sections/entries and separated content generation from rendering |
+| LaTeX templates looked too similar | The first template set varied spacing more than document hierarchy | Added role-specific Cascade, Sterling and Folio systems and verified each rendered output |
 
-Codex added targeted unit and integration tests, strict typechecking, production builds, browser smoke tests, responsive checks, and real API exercises. LaTeX output was compiled, rendered, visually inspected, and text-extracted to check both appearance and ATS readability. Claims in this README distinguish between behavior that was run and cloud resources that are only prepared.
+### Long-horizon engineering discipline
 
-### 6. Deployment preparation without deployment
+Codex maintained a living, append-only decision record in [`TASK_STATE.md`](./TASK_STATE.md). This prevented late-stage work from losing early constraints such as “never expose the standing API key,” “do not invent résumé facts,” and “do not deploy without approval.” Non-trivial decisions were evaluated against alternatives and kill criteria; after each material edit, tests and downstream builds were rerun.
 
-Codex created the container, Cloud Build pipeline, Secret Manager wiring, Cloud Run manifest renderer, service-account design, health probe, rollback plan, and deployment runbook. It also audited local GCP readiness without creating resources or exposing the standing OpenAI key. Actual deployment remains intentionally approval-gated.
+The final development loop was:
 
-In short, Codex was used for **research → architecture → UI/UX → frontend → backend → AI integration → realtime debugging → testing → document engineering → cloud preparation**, while the product owner retained control over requirements, feedback, credentials, and deployment.
+```mermaid
+flowchart LR
+    A["Human product direction"] --> B["GPT‑5.6 Ultra reasoning"]
+    B --> C["Codex repository actions"]
+    C --> D["Tests, browser and document QA"]
+    D --> E{"Observed result"}
+    E -->|"fails"| B
+    E -->|"passes"| F["Human review and approval"]
+    F --> G["Cloud deployment and GitHub release"]
+```
+
+In short, GPT‑5.6 Ultra and Codex compressed **research → architecture → UI/UX → frontend → backend → AI integration → realtime debugging → testing → document engineering → deployment** into one continuous, evidence-checked workflow. The acceleration came from keeping reasoning, implementation and verification in the same loop—not from accepting unverified generated code.
 
 ## Current boundaries
 
